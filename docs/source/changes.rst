@@ -1,7 +1,7 @@
 Changelog
 =========
 
-0.4.0 (unreleased)
+0.4.0 (2026-12-14)
 ------------------
 
 - New :obj:`~aiosfpubsub.PostgresStorage`, a replay marker storage backed by

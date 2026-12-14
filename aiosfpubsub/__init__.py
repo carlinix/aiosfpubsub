@@ -35,6 +35,7 @@ from .exceptions import (
 from .replay import (
     ConstantReplayId,
     MappingStorage,
+    PostgresStorage,
     ReplayMarkerStorage,
     ReplayOption,
 )
@@ -56,6 +57,7 @@ __all__ = [
     "ManagedSubscription",
     "MappingStorage",
     "PasswordAuthenticator",
+    "PostgresStorage",
     "PubSubException",
     "PublishError",
     "RefreshTokenAuthenticator",

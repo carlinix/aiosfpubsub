@@ -49,6 +49,9 @@ Replay
 
 .. autoclass:: MappingStorage
 
+.. autoclass:: PostgresStorage
+    :members: CREATE_TABLE, ensure_table
+
 .. autoclass:: ConstantReplayId
 
 Change Data Capture

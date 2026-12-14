@@ -97,6 +97,26 @@ async for event in client.subscribe(topic):
     await client.commit_replay(topic, event["replay_id"])
 ```
 
+### Replay: PostgreSQL storage
+
+`PostgresStorage` keeps the markers in a table, so a restarted process or a
+replaced host resumes where it stopped. It takes an asyncpg pool, which it
+never opens or closes; install asyncpg with `pip install aiosfpubsub[postgres]`.
+
+```python
+import asyncpg
+
+from aiosfpubsub import PostgresStorage
+
+pool = await asyncpg.create_pool(dsn)
+markers = PostgresStorage(pool, namespace="prod")
+await markers.ensure_table()  # or create it beforehand from CREATE_TABLE
+client = SalesforcePubSubClient(auth, replay=markers)
+```
+
+Rows are keyed by `(namespace, topic_name)`, so a test deployment sharing the
+table never moves the production position.
+
 ### Replay: managed event subscriptions
 
 Salesforce can track the replay position for you, using a Managed Event

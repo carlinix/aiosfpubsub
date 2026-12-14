@@ -19,6 +19,13 @@ which is not installed by default:
 
     $ pip install aiosfpubsub[jwt]
 
+:obj:`~aiosfpubsub.PostgresStorage` expects an asyncpg_ pool, which the
+``postgres`` extra installs:
+
+.. code-block:: console
+
+    $ pip install aiosfpubsub[postgres]
+
 Salesforce setup
 ----------------
 
@@ -35,3 +42,5 @@ reach, not a starting point.
 .. _protobuf: https://protobuf.dev/
 
 .. include:: global.rst
+
+.. _asyncpg: https://magicstack.github.io/asyncpg/

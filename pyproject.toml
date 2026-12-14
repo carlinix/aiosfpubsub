@@ -43,6 +43,9 @@ dependencies = [
 jwt = [
     "pyjwt[crypto]>=2.8,<3",
 ]
+postgres = [
+    "asyncpg>=0.29,<1",
+]
 
 [[project.authors]]
 name = "Ricardo Carlini Sperandio"

@@ -1,6 +1,16 @@
 Changelog
 =========
 
+0.4.0 (unreleased)
+------------------
+
+- New :obj:`~aiosfpubsub.PostgresStorage`, a replay marker storage backed by
+  a PostgreSQL table, so a subscriber resumes where it stopped after a
+  restart of its process or host. Rows are keyed by a ``namespace`` plus the
+  topic name, which lets several deployments share one table. It issues
+  queries through an asyncpg pool supplied by the caller and never manages
+  the pool itself. asyncpg is available through the new ``postgres`` extra.
+
 0.3.1 (2026-11-18)
 ------------------
 

@@ -4,6 +4,7 @@ from aiosfpubsub import pubsub_api_pb2 as pb2
 from aiosfpubsub.replay import (
     ConstantReplayId,
     MappingStorage,
+    PostgresStorage,
     ReplayMarkerStorage,
     ReplayOption,
     create_replay_storage,
@@ -124,4 +125,106 @@ def test_mapping_storage_repr():
 def test_constant_replay_id_repr():
     assert repr(ConstantReplayId(ReplayOption.ALL_EVENTS)) == (
         "ConstantReplayId(default_option=<ReplayOption.ALL_EVENTS: 1>)"
+    )
+
+
+class FakePool:
+    """An in-memory stand-in for the asyncpg pool methods PostgresStorage uses"""
+
+    def __init__(self):
+        self.rows = {}
+        self.queries = []
+
+    async def execute(self, query, *args):
+        self.queries.append(query)
+        if query.startswith("INSERT"):
+            namespace, topic_name, replay_id = args
+            self.rows[namespace, topic_name] = memoryview(replay_id)
+        elif query.startswith("DELETE"):
+            self.rows.pop(args, None)
+        return "OK"
+
+    async def fetchval(self, query, *args):
+        self.queries.append(query)
+        return self.rows.get(args)
+
+
+@pytest.mark.asyncio
+async def test_postgres_storage_round_trip():
+    pool = FakePool()
+    storage = PostgresStorage(pool)
+
+    assert await storage.get_replay_marker("/event/X__e") is None
+    await storage.set_replay_marker("/event/X__e", b"\x01\x02")
+    marker = await storage.get_replay_marker("/event/X__e")
+
+    assert marker == b"\x01\x02"
+    assert type(marker) is bytes
+    assert await storage.get_fetch_position("/event/X__e") == (pb2.CUSTOM, b"\x01\x02")
+
+
+@pytest.mark.asyncio
+async def test_postgres_storage_overwrites_and_clears():
+    pool = FakePool()
+    storage = PostgresStorage(pool)
+
+    await storage.set_replay_marker("/event/X__e", b"\x01")
+    await storage.set_replay_marker("/event/X__e", b"\x02")
+    assert await storage.get_replay_marker("/event/X__e") == b"\x02"
+
+    await storage.clear_replay_marker("/event/X__e")
+    assert await storage.get_replay_marker("/event/X__e") is None
+
+
+@pytest.mark.asyncio
+async def test_postgres_storage_namespaces_do_not_share_markers():
+    pool = FakePool()
+    prod = PostgresStorage(pool, namespace="prod")
+    test = PostgresStorage(pool, namespace="test")
+
+    await prod.set_replay_marker("/event/X__e", b"\x01")
+
+    assert await test.get_replay_marker("/event/X__e") is None
+    assert await prod.get_replay_marker("/event/X__e") == b"\x01"
+
+
+@pytest.mark.asyncio
+async def test_postgres_storage_default_option_without_marker():
+    storage = PostgresStorage(FakePool(), default_option=ReplayOption.ALL_EVENTS)
+
+    assert await storage.get_fetch_position("/event/X__e") == (pb2.EARLIEST, b"")
+
+
+@pytest.mark.asyncio
+async def test_postgres_storage_ensure_table_quotes_the_name():
+    pool = FakePool()
+    storage = PostgresStorage(pool, table_name="relay.markers")
+
+    await storage.ensure_table()
+    await storage.set_replay_marker("/event/X__e", b"\x01")
+
+    assert pool.queries[0].startswith('CREATE TABLE IF NOT EXISTS "relay"."markers"')
+    assert 'INTO "relay"."markers"' in pool.queries[1]
+
+
+@pytest.mark.parametrize(
+    "table_name",
+    ["", "a.b.c", "markers; DROP TABLE x", '"markers"', "1markers", "a" * 64],
+)
+def test_postgres_storage_rejects_unsafe_table_names(table_name):
+    with pytest.raises(ValueError, match="table_name"):
+        PostgresStorage(FakePool(), table_name=table_name)
+
+
+def test_postgres_storage_rejects_empty_namespace():
+    with pytest.raises(ValueError, match="namespace"):
+        PostgresStorage(FakePool(), namespace="")
+
+
+def test_postgres_storage_repr():
+    storage = PostgresStorage(FakePool(), namespace="prod")
+
+    assert repr(storage) == (
+        "PostgresStorage(namespace='prod', table_name='sf_replay_markers', "
+        f"default_option={ReplayOption.NEW_EVENTS!r})"
     )
